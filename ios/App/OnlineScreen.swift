@@ -58,7 +58,7 @@ struct OnlineScreen: View {
         ForEach(list.entries) { row in
             OnlineCard(row: row, catalog: model.catalog, read: { details = row },
                        download: { model.onlineDownload(row) },
-                       restore: nil)
+                       restore: { model.restore(row) })
         }
         if model.catalog {
             HStack {

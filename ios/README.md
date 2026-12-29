@@ -23,6 +23,8 @@ Free Apple Accounts require a refresh every seven days.
 - **Delete a save** from the console, USB or a backup, after confirmation.
 - **Tools:** import, encrypt, decrypt and resign save images. For PS4, pick the image and its
   matching `.bin` file together.
+- **Import from a ZIP or GarlicSaves:** choose a slot and confirm the destination before it is
+  installed. ZIPs are limited to 512 MB and checked for unsafe paths.
 
 The alpha has no payload delivery. Avoid changing the console library during a transfer. The app checks the
 selected index before starting a transfer, but the console can still rescan its library.

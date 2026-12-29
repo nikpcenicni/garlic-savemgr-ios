@@ -62,6 +62,7 @@ final class ManagerModel: ObservableObject {
     @Published var page = 1
     @Published var code: String?
     @Published var usb: [Int]?
+    @Published var slots: [Slot]?
     @Published var importing = false
     @Published var picker: PickerRequest?
     @Published var export: ExportedFile?
@@ -70,6 +71,8 @@ final class ManagerModel: ObservableObject {
     private let defaults = UserDefaults.standard
     private var api: SaveMgr!
     private var connection: Task<Void, Never>?
+    private var archive: URL?
+    private var archiveTitle: String?
 
     init() {
         lastHost = defaults.string(forKey: "host") ?? ""
@@ -105,6 +108,10 @@ final class ManagerModel: ObservableObject {
             if background != .invalid { app.endBackgroundTask(background) }
         }
         return task
+    }
+
+    private func detached<T: Sendable>(_ block: @escaping @Sendable () throws -> T) async throws -> T {
+        try await Task.detached(priority: .userInitiated, operation: block).value
     }
 
     // MARK: Console
@@ -157,6 +164,7 @@ final class ManagerModel: ObservableObject {
     }
 
     func disconnect() {
+        discardArchive()
         console = nil
         selected = nil
         profile = nil
@@ -418,6 +426,67 @@ final class ManagerModel: ObservableObject {
     }
 
     // MARK: Confirming and importing
+
+    func discardArchive() {
+        slots = nil
+        if let archive { Workspace.discard(archive) }
+        archive = nil
+        archiveTitle = nil
+    }
+
+    func chooseArchive() {
+        pick(zip: true) { [self] docs in
+            work("Checking ZIP") { [self] in
+                discardArchive()
+                try await preview(docs[0].url, titleId: nil)
+            }
+        }
+    }
+
+    func restore(_ row: OnlineSave) {
+        let request = onlineRequest(row)
+        work("Checking ZIP") { [self] in
+            discardArchive()
+            let target = try Workspace.file(named: "archive.zip")
+            do { try await api.download(request.path, to: target, post: true, zip: true) } catch {
+                Workspace.discard(target)
+                throw error
+            }
+            try await preview(target, titleId: row.titleId)
+        }
+    }
+
+    private func preview(_ file: URL, titleId: String?) async throws {
+        do {
+            slots = try await detached {
+                if try Document(name: "", url: file).size > archiveLimit { throw SaveError("Choose a ZIP up to 512 MB.") }
+                return try inspectArchive(file)
+            }
+            archive = file
+            archiveTitle = titleId
+        } catch {
+            Workspace.discard(file)
+            throw error
+        }
+    }
+
+    func selectSlot(_ slot: Slot) {
+        guard let user = profile, let archive else { return }
+        work("Preparing \(slot.label)") { [self] in
+            if try await api.status() { throw SaveError("Close the mounted save first.") }
+            let folder = try Workspace.folder()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let result: JSON
+            do {
+                result = try await api.stageArchive(archive, slot: slot, profile: user, titleId: archiveTitle, work: folder)
+            } catch {
+                try? await api.unmount()
+                throw error
+            }
+            discardArchive()
+            importPreview(result, user)
+        }
+    }
 
     private func importPreview(_ preview: JSON, _ user: Profile) {
         importing = true

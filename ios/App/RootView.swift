@@ -123,6 +123,7 @@ private struct DialogLayer: View {
         if model.confirmation != nil { return true }
         if model.usb != nil { return true }
         if model.importing { return true }
+        if model.slots != nil { return true }
         return !model.busy.isEmpty || model.error != nil
     }
 
@@ -154,6 +155,10 @@ private struct DialogLayer: View {
                 Button("Cancel") { model.cancelConfirmation() }.buttonStyle(OutlineStyle())
                 Button("Confirm") { model.confirm() }.buttonStyle(PrimaryStyle(destructive: question.destructive))
             }
+        } else if let slots = model.slots {
+            title("Select a save slot")
+            choices(slots.map(\.label)) { model.selectSlot(slots[$0]) }
+            Button("Cancel") { model.discardArchive() }.buttonStyle(OutlineStyle())
         } else if let drives = model.usb {
             title("Choose USB drive")
             choices(drives.map { "USB \($0)" }) { model.dumpUsb(drives[$0]) }

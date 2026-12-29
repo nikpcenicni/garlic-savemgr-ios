@@ -1,4 +1,5 @@
 import XCTest
+import ZIPFoundation
 @testable import GarlicCore
 
 private func parse(_ text: String) throws -> JSON { try JSON(Data(text.utf8)) }
@@ -31,6 +32,17 @@ class TemporaryFolderTestCase: XCTestCase {
         return try Document(name: name, url: url)
     }
 
+    func fixture(_ names: [String], content: Data = Data([1, 2, 3])) throws -> URL {
+        let url = folder.appendingPathComponent(UUID().uuidString + ".zip")
+        let zip = try Archive(url: url, accessMode: .create)
+        for name in names {
+            try zip.addEntry(with: name, type: .file, uncompressedSize: Int64(content.count),
+                             compressionMethod: .deflate) { position, size in
+                content.subdata(in: Int(position)..<Int(position) + size)
+            }
+        }
+        return url
+    }
 }
 
 final class ManagerTests: XCTestCase {
@@ -82,6 +94,37 @@ final class ManagerTests: XCTestCase {
         XCTAssertEqual(sizeText(12), "12 B")
         XCTAssertEqual(sizeText(1536), "1.5 KB")
         XCTAssertEqual(sizeText(536_870_912), "512.0 MB")
+    }
+}
+
+final class ArchiveTests: TemporaryFolderTestCase {
+    func testSeparatedSlots() throws {
+        let zip = try fixture(["first/sce_sys/param.sfo", "first/save", "second/sce_sys/param.sfo", "second/save"])
+        let slots = try inspectArchive(zip)
+        XCTAssertEqual(slots.map(\.label), ["first", "second"])
+        XCTAssertEqual(slots[0].files, ["first/sce_sys/param.sfo", "first/save"])
+    }
+
+    func testRootSlot() throws {
+        let slots = try inspectArchive(fixture(["sce_sys/param.sfo", "save"]))
+        XCTAssertEqual(slots.map(\.label), ["Save folder"])
+        XCTAssertEqual(slots[0].files.count, 2)
+    }
+
+    func testPairedPs4Images() throws {
+        let slots = try inspectArchive(fixture(["CUSA00001/sdimg_slot", "CUSA00001/slot.bin"]))
+        XCTAssertEqual(slots.map(\.label), ["sdimg_slot"])
+        XCTAssertEqual(slots[0].files.count, 2)
+        XCTAssertEqual(slots[0].directory, "CUSA00001")
+    }
+
+    func testRejectsUnsafePathsOrphansAndDuplicates() throws {
+        for names in [["../save/sce_sys/param.sfo"], ["/sce_sys/param.sfo"], ["slot/sce_sys/param.sfo", "slot/a\\b"],
+                      ["slot/sce_sys/param.sfo", "orphan"], ["sce_sys/param.sfo", "Save", "save"], ["notes.txt"]] {
+            let zip = try fixture(names)
+            XCTAssertThrowsError(try inspectArchive(zip), "\(names)")
+        }
+        XCTAssertThrowsError(try inspectArchive(document("x.zip", Data("not a zip".utf8)).url))
     }
 }
 
@@ -272,6 +315,32 @@ final class TransferTests: TemporaryFolderTestCase {
         XCTAssertThrowsError(try SaveMgr.pair(.encrypt, [image], account: ""))
         XCTAssertNoThrow(try SaveMgr.pair(.encrypt, [zip], account: ""))
         XCTAssertThrowsError(try SaveMgr.pair(.resign, [image], account: "xyz"))
+    }
+
+    func testStagesDecryptedSlot() async throws {
+        let api = start {
+            $0.path.hasPrefix("/api/import_check") ? .json(#"{"title_id":"CUSA00001","dir_name":"slot","exists":true}"#) : nil
+        }
+        let zip = try fixture(["CUSA00001/sce_sys/param.sfo", "CUSA00001/a b", "CUSA00001/chives.json", "CUSA00001/ps5key"])
+        let slot = try inspectArchive(zip)[0]
+        let result = try await api.stageArchive(zip, slot: slot, profile: profile, titleId: nil, work: folder)
+        XCTAssertTrue(result.bool("exists"))
+        XCTAssertEqual(server.paths, ["/api/status", "/api/create_pfs?size=6&ps4=1",
+                                      "/api/upload_file?name=sce_sys%2Fparam.sfo", "/api/upload_file?name=a%20b",
+                                      "/api/import_check?uid=p1"])
+        XCTAssertTrue(server.requests[1...3].allSatisfy { $0.body == Data([1, 2, 3]) })
+        await assertThrows("The save belongs to a different game.") {
+            try await api.stageArchive(zip, slot: slot, profile: self.profile, titleId: "CUSA00002", work: self.folder)
+        }
+    }
+
+    func testStagesPs4ImageWithKey() async throws {
+        let api = start {
+            $0.path.hasPrefix("/api/import_encrypted") ? .json(#"{"title_id":"CUSA00001","dir_name":"slot"}"#) : nil
+        }
+        let zip = try fixture(["CUSA00001/sdimg_slot", "CUSA00001/slot.bin"])
+        _ = try await api.stageArchive(zip, slot: try inspectArchive(zip)[0], profile: profile, titleId: "CUSA00001", work: folder)
+        XCTAssertEqual(server.paths, ["/api/status", "/api/status", "/api/upload_key", "/api/import_encrypted?uid=p1&ps4=1"])
     }
 
     func testUnreachableConsoleIsRetryable() async throws {

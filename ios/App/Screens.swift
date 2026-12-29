@@ -192,6 +192,7 @@ struct ToolScreen: View {
                     : "Choose a PS5 save image. For PS4, select the image and matching .bin file together.")
             if tool == .install {
                 Caption("Destination: \(model.profile?.name ?? "")")
+                Button("Choose a ZIP archive") { model.chooseArchive() }.buttonStyle(PrimaryStyle())
             }
             if tool == .resign || tool == .encrypt {
                 InputField(hint: tool == .encrypt ? "Account ID (optional)" : "Account ID", text: Binding(
