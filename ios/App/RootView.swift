@@ -118,6 +118,7 @@ private struct DialogLayer: View {
 
     static func isVisible(_ model: ManagerModel) -> Bool {
         if model.confirmation != nil { return true }
+        if model.usb != nil { return true }
         return !model.busy.isEmpty || model.error != nil
     }
 
@@ -149,11 +150,29 @@ private struct DialogLayer: View {
                 Button("Cancel") { model.cancelConfirmation() }.buttonStyle(OutlineStyle())
                 Button("Confirm") { model.confirm() }.buttonStyle(PrimaryStyle(destructive: question.destructive))
             }
+        } else if let drives = model.usb {
+            title("Choose USB drive")
+            choices(drives.map { "USB \($0)" }) { model.dumpUsb(drives[$0]) }
+            Button("Cancel") { model.usb = nil }.buttonStyle(OutlineStyle())
         }
     }
 
     private func title(_ value: String) -> some View {
         Text(value).font(.title3.bold()).foregroundColor(.bright).accessibilityAddTraits(.isHeader)
+    }
+
+    private func choices(_ names: [String], action: @escaping (Int) -> Void) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(names.indices, id: \.self) { index in
+                    Button { action(index) } label: {
+                        Text(names[index]).multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: min(CGFloat(names.count) * 60, 320))
     }
 
     @ViewBuilder private var busy: some View {

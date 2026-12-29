@@ -18,6 +18,7 @@ Free Apple Accounts require a refresh every seven days.
   which sideloaded builds normally lack. The last address you used is always offered.
 - **Edit a save:** browse its files, add, replace, download or delete them, and download the
   decrypted save as a ZIP. Close the save to finish.
+- **USB:** copy a save to a drive on the console, or import one from it.
 
 The alpha has no payload delivery and cannot import save images or ZIPs.
 Avoid changing the console library during a transfer. The app checks the

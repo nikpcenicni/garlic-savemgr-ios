@@ -57,6 +57,7 @@ final class ManagerModel: ObservableObject {
     @Published var onlineQuery = ""
     @Published var page = 1
     @Published var code: String?
+    @Published var usb: [Int]?
     @Published var picker: PickerRequest?
     @Published var export: ExportedFile?
     @Published var lastHost: String
@@ -248,6 +249,37 @@ final class ManagerModel: ObservableObject {
         work("Backing up save") { [self] in
             try await api.backup(save)
             notice = "Backup finished."
+        }
+    }
+
+    func usbList() {
+        work("Checking USB drives") { [self] in
+            let list = try await api.json("/api/usb_list").ints("usb")
+            if list.isEmpty { throw SaveError("No USB drive found on your PS5.") }
+            usb = list
+        }
+    }
+
+    func dumpUsb(_ drive: Int) {
+        guard let save = selected else { return }
+        usb = nil
+        work("Copying to USB") { [self] in
+            try await api.verify(save)
+            try await api.json("/api/dump_usb?idx=\(save.index)&usb=\(drive)")
+            notice = "Saved to USB \(drive)."
+        }
+    }
+
+    func importUsb(_ save: Save) {
+        guard let user = profile else { return }
+        confirmation = Confirmation(title: "Import from USB?", message: "\(save.title) · \(save.name) to \(user.name)") { [self] in
+            work("Importing from USB") { [self] in
+                try await api.verify(save)
+                let result = try await api.json("/api/import_usb_save?idx=\(save.index)&uid=\(query(user.id))")
+                try await reload()
+                selected = nil
+                notice = result.text("warning").isEmpty ? "USB save imported." : result.text("warning")
+            }
         }
     }
 

@@ -40,6 +40,13 @@ public struct JSON {
         return list.map(JSON.init(values:))
     }
 
+    public func ints(_ key: String) throws -> [Int] {
+        guard let list = values[key] as? [NSNumber] else {
+            throw SaveError("SaveMgr response is missing \(key).")
+        }
+        return list.map(\.intValue)
+    }
+
     @discardableResult
     public func check() throws -> JSON {
         let message = text("error")

@@ -130,12 +130,14 @@ struct DetailsScreen: View {
 
     @ViewBuilder private var actions: some View {
         Button("Browse files") { model.mount() }.buttonStyle(PrimaryStyle())
+        if save.usb { Button("Import to PS5") { model.importUsb(save) }.buttonStyle(PrimaryStyle()) }
         Tile("arrow.down.doc", "Download encrypted", "Original save image") {
             model.downloadRaw(save)
         }
         if !save.usb && !save.backup {
             Tile("icloud.and.arrow.up", "Back up to cloud", "Use the destination configured on your PS5") { model.backup() }
         }
+        Tile("externaldrive", "Copy to USB", "Choose a drive connected to the console") { model.usbList() }
     }
 
     @ViewBuilder private var mounted: some View {
