@@ -1,0 +1,131 @@
+import GarlicCore
+import SwiftUI
+
+struct DiscoveryScreen: View {
+    @EnvironmentObject private var model: ManagerModel
+    @State private var address = ""
+
+    private var host: String { address.trimmingCharacters(in: .whitespaces) }
+    var body: some View {
+        Page {
+            HStack {
+                Image("Garlic").resizable().frame(width: 38, height: 38).accessibilityHidden(true)
+                Text("GarlicSaveMgr").font(.title3.bold()).foregroundColor(.bright)
+                AlphaLabel()
+            }
+            .padding(.top, 20)
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: "wifi").font(.title).foregroundColor(.mint).accessibilityHidden(true)
+                Heading("Choose your PS5")
+                Caption("Start SaveMgr on your console. Keep your device and PS5 on the same trusted Wi-Fi network.")
+            }
+            .padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [Color(hex: 0x2b2855), Color(hex: 0x171f36)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 26))
+            Group {
+                InputField(hint: "PS5 local IP address", text: $address, submit: connect)
+                    .keyboardType(.numbersAndPunctuation).submitLabel(.go)
+                Button("Connect", action: connect).buttonStyle(PrimaryStyle()).disabled(!privateAddress(host))
+            }
+            Caption("Untested alpha. Keep a separate copy of important saves.")
+        }
+        .onAppear { if address.isEmpty { address = model.lastHost } }
+    }
+
+    private func connect() {
+        if privateAddress(host) { model.connect(Console(host: host, label: "PS5")) }
+    }
+}
+
+struct LibraryScreen: View {
+    @EnvironmentObject private var model: ManagerModel
+
+    private var saves: [Save] {
+        model.library.saves.filter { save in
+            save.user == model.profile?.id && (model.platform == "All" || save.platform == model.platform) &&
+                (model.source == "All" || save.source == model.source) &&
+                (model.search.isEmpty || [save.title, save.titleId, save.name].contains {
+                    $0.range(of: model.search, options: .caseInsensitive) != nil
+                })
+        }
+        .sorted { ($0.title.lowercased(), $0.index) < ($1.title.lowercased(), $1.index) }
+    }
+
+    var body: some View {
+        let saves = self.saves
+        Page {
+            HStack {
+                Heading("My saves")
+                Spacer()
+                Button { model.refresh() } label: { Image(systemName: "arrow.clockwise").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Refresh saves")
+            }
+            InputField(hint: "Game, title ID or slot", text: $model.search, icon: "magnifyingglass")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(["All", "PS5", "PS4"], id: \.self) { option in
+                        Chip(title: option, selected: model.platform == option) { model.platform = option }
+                    }
+                    ForEach(["Console", "USB", "Backup"], id: \.self) { option in
+                        Chip(title: option, selected: model.source == option) {
+                            model.source = model.source == option ? "All" : option
+                        }
+                    }
+                }
+                .padding(1)
+            }
+            Caption(saves.count == 1 ? "1 save" : "\(saves.count) saves")
+            if saves.isEmpty { Caption("No saves match this profile and filter.") }
+            ForEach(saves) { save in
+                let slot = save.name.hasPrefix("sdimg_") ? String(save.name.dropFirst(6)) : save.name
+                Tile("list.bullet", save.title, "\(save.platform) · \(save.source) · \(slot)") { model.open(save) }
+            }
+        }
+        .refreshable { await model.refresh()?.value }
+    }
+}
+
+struct DetailsScreen: View {
+    @EnvironmentObject private var model: ManagerModel
+    let save: Save
+
+    var body: some View {
+        Page {
+            Button {
+                model.selected = nil
+            } label: { Label("Library", systemImage: "chevron.left").frame(minHeight: 44) }
+            Heading(save.title)
+            Caption("\(save.titleId) · \(save.platform) · \(save.source)")
+            Text(save.name).foregroundColor(.accent)
+            actions
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Tile("arrow.down.doc", "Download encrypted", "Original save image") {
+            model.downloadRaw(save)
+        }
+        if !save.usb && !save.backup {
+            Tile("icloud.and.arrow.up", "Back up to cloud", "Use the destination configured on your PS5") { model.backup() }
+        }
+    }
+
+}
+
+struct SettingsScreen: View {
+    @EnvironmentObject private var model: ManagerModel
+
+    var body: some View {
+        Page {
+            Heading("Settings")
+            Caption("Console")
+            Text(model.console?.label ?? "").font(.title3.bold()).foregroundColor(.bright)
+            Caption("\(model.console?.host ?? "") · Port 8082")
+            Caption("SaveMgr uses local HTTP. Only connect on a trusted network.")
+            Button("Change console") { model.disconnect() }.buttonStyle(PrimaryStyle())
+            Button("Refresh library") { model.refresh() }.buttonStyle(OutlineStyle())
+            Caption("GarlicSaveMgr \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") alpha")
+        }
+    }
+}

@@ -1,0 +1,187 @@
+import XCTest
+@testable import GarlicCore
+
+private func parse(_ text: String) throws -> JSON { try JSON(Data(text.utf8)) }
+
+/// A valid archive without entries: only the end record.
+private let emptyZip = Data([80, 75, 5, 6] + [UInt8](repeating: 0, count: 18))
+
+/// XCTAssertThrowsError does not accept async expressions.
+private func assertThrows<T>(_ message: String? = nil, _ action: () async throws -> T,
+                             file: StaticString = #filePath, line: UInt = #line) async {
+    do {
+        _ = try await action()
+        XCTFail("Expected an error", file: file, line: line)
+    } catch {
+        if let message { XCTAssertEqual((error as? SaveError)?.message, message, file: file, line: line) }
+    }
+}
+
+class TemporaryFolderTestCase: XCTestCase {
+    var folder: URL!
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+
+    func document(_ name: String, _ data: Data) throws -> Document {
+        let url = folder.appendingPathComponent(UUID().uuidString)
+        try data.write(to: url)
+        return try Document(name: name, url: url)
+    }
+
+}
+
+final class ManagerTests: XCTestCase {
+    func testAcceptsOnlyPrivateAddresses() {
+        for value in ["10.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.1.2"] { XCTAssertTrue(privateAddress(value), value) }
+        for value in ["", "8.8.8.8", "172.32.0.1", "192.168.1.2:8082", "192.168.0.2@host", "192.168.0.999",
+                      "192.168.01.2", "192.168.1", "192.168.1.2\n", "١٠.0.0.1"] {
+            XCTAssertFalse(privateAddress(value), value)
+        }
+    }
+
+    func testLibraryKeepsOriginalConsoleIndex() throws {
+        let result = try library(users: parse(#"{"users":[{"id":"profile1","name":"User"}]}"#), saves: parse("""
+        {"saves":[
+            {"uid":"profile2","type":"ps5","title_id":"PPSA00001","save_name":"slot1"},
+            {"uid":"profile1","type":"ps4","title_id":"CUSA00001","save_name":"slot2","usb":true},
+            {"uid":"profile1","type":"ps5","title_id":"PPSA00002","save_name":"slot3","backup":true}
+        ]}
+        """))
+        let filtered = result.saves.filter { $0.user == result.profiles[0].id }
+        XCTAssertEqual(filtered.map(\.index), [1, 2])
+        XCTAssertEqual(filtered.map(\.source), ["USB", "Backup"])
+        XCTAssertEqual(filtered[0].title, "CUSA00001")
+        XCTAssertEqual(filtered[0].platform, "PS4")
+    }
+
+    func testJsonErrorsAndCloudPaths() throws {
+        XCTAssertThrowsError(try parse(#"{"error":"No save mounted"}"#).check())
+        XCTAssertThrowsError(try parse(#"{"ok":false}"#).check())
+        XCTAssertNoThrow(try parse(#"{"ok":true,"error":""}"#).check())
+        XCTAssertThrowsError(try parse("[]"))
+        let api = try SaveMgr(host: "192.168.0.1")
+        XCTAssertEqual(api.cloud("dbdownload", Profile(id: "abcd1234", name: "Test"), id: "12:PPSA00001"),
+                       "/api/cloud/garlicsaves/dbdownload?uid=abcd1234&id=12%3APPSA00001")
+        XCTAssertEqual(query("slot one/name&"), "slot%20one%2Fname%26")
+        XCTAssertThrowsError(try SaveMgr(host: "8.8.8.8"))
+    }
+
+    func testSizes() {
+        XCTAssertEqual(sizeText(12), "12 B")
+        XCTAssertEqual(sizeText(1536), "1.5 KB")
+        XCTAssertEqual(sizeText(536_870_912), "512.0 MB")
+    }
+}
+
+final class TransferTests: TemporaryFolderTestCase {
+    private var server: ConsoleServer!
+    private let profile = Profile(id: "p1", name: "User")
+    private static let saves = #"{"saves":[{"uid":"p1","type":"ps5","title_id":"PPSA00001","save_name":"slot1"}]}"#
+
+    /// Routes shared by most tests. `extra` is consulted first.
+    private func start(_ extra: @escaping @Sendable (ConsoleServer.Request) -> ConsoleServer.Reply?) -> SaveMgr {
+        server = ConsoleServer { request in
+            if let reply = extra(request) { return reply }
+            switch request.path.components(separatedBy: "?")[0] {
+            case "/api/users": return .json(#"{"users":[{"id":"p1","name":"User"}]}"#)
+            case "/api/saves": return .json(Self.saves)
+            case "/api/status": return .json(#"{"mounted":false}"#)
+            case "/api/transfer_begin": return .json(#"{"ok":true,"id":"0123456789abcdef"}"#)
+            default: return .json(#"{"ok":true}"#)
+            }
+        }
+        return SaveMgr(origin: server.origin)
+    }
+
+    override func tearDown() {
+        server?.stop()
+        super.tearDown()
+    }
+
+    func testUploadStreamsFileWithLength() async throws {
+        let api = start { _ in nil }
+        let body = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0) })
+        try await api.json("/api/upload_file?name=save", upload: try document("save", body))
+        let request = server.requests[0]
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.headers["content-length"], "3000000")
+        XCTAssertNil(request.headers["expect"])
+        XCTAssertEqual(request.body, body)
+    }
+
+    func testUploadsEmptyFile() async throws {
+        let api = start { _ in nil }
+        try await api.json("/api/upload_file?name=empty", upload: try document("empty", Data()))
+        XCTAssertEqual(server.requests[0].method, "POST")
+        XCTAssertEqual(server.requests[0].headers["content-length"], "0")
+    }
+
+    func testDownloadWritesFileAndRejectsStatus() async throws {
+        let body = Data(repeating: 7, count: 2_000_000)
+        let api = start { request in
+            switch request.path {
+            case "/api/download": return .file(body)
+            case "/api/empty": return .file(Data())
+            case "/api/failed": return .json(#"{"error":"No save mounted"}"#)
+            case "/api/page": return ConsoleServer.Reply(type: "text/html", body: Data("<p>".utf8))
+            case "/api/short":
+                var reply = ConsoleServer.Reply.file(Data([1, 2]))
+                reply.length = 10
+                return reply
+            case "/api/denied": return .json(#"{"error":"Denied"}"#, status: 403)
+            default: return nil
+            }
+        }
+        let target = folder.appendingPathComponent("result")
+        try await api.download("/api/download", to: target)
+        XCTAssertEqual(try Data(contentsOf: target), body)
+        await assertThrows("No save mounted") { try await api.download("/api/failed", to: target) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        await assertThrows("Unexpected file response.") { try await api.download("/api/page", to: target) }
+        await assertThrows("Incomplete transfer.") { try await api.download("/api/empty", to: target) }
+        await assertThrows { try await api.download("/api/short", to: target) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        await assertThrows("Denied") { try await api.download("/api/denied", to: target) }
+    }
+
+    func testDetectsTruncatedArchives() async throws {
+        let api = start { request in
+            switch request.path {
+            case "/api/good": return .file(Data(repeating: 1, count: 100_000) + emptyZip)
+            case "/api/cut": return .file(Data(repeating: 1, count: 100_000) + emptyZip.dropLast())
+            case "/api/none": return .file(Data([1, 2, 3]))
+            default: return nil
+            }
+        }
+        let target = folder.appendingPathComponent("a.zip")
+        try await api.download("/api/good", to: target, zip: true)
+        await assertThrows("Incomplete ZIP archive.") { try await api.download("/api/cut", to: target, zip: true) }
+        await assertThrows("Incomplete ZIP archive.") { try await api.download("/api/none", to: target, zip: true) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
+    func testCloudRequestsCarryLocalHeaders() async throws {
+        let api = start { request in
+            request.path.contains("dbcatalog") ? .json("""
+            {"connected":true,"has_next":true,"entries":[
+              {"id":5,"title":"","title_id":"PPSA00001","description":"Done","score":3},
+              {"id":"6","title":"Bad","title_id":"other"}]}
+            """) : nil
+        }
+        let list = try await api.online(profile, catalog: true, search: "a b", page: 2)
+        XCTAssertEqual(list.entries, [OnlineSave(id: "5", title: "PPSA00001", titleId: "PPSA00001", detail: "Done", score: 3)])
+        XCTAssertTrue(list.more)
+        let request = server.requests[0]
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.headers["content-length"], "0")
+        XCTAssertEqual(request.headers["origin"], server.origin)
+        XCTAssertEqual(request.headers["x-garlic-local"], "1")
+        let id = request.path.components(separatedBy: "&id=")[1].removingPercentEncoding
+        XCTAssertEqual(id, #"{"page":2,"platform":"","q":"a b"}"#)
+    }
+
+}
+

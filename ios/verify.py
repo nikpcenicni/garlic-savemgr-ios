@@ -21,6 +21,9 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     require(info["CFBundleExecutable"] == "GarlicSaveMgr", "Unexpected executable")
     require(info["CFBundleSupportedPlatforms"] == ["iPhoneOS"], "Wrong platform")
     require(info["NSLocalNetworkUsageDescription"], "Missing local network prompt")
+    require(info["CFBundleIdentifier"] == "com.garlicsaves.savemgr.ios", "Unexpected bundle identifier")
+    require(info["MinimumOSVersion"] == "16.0", "Unexpected minimum iOS version")
+    require(info["UIDeviceFamily"] == [1], "Unexpected device family")
     binary = archive.read(prefix + "GarlicSaveMgr")
     magic, cpu, _, kind, count, *_ = struct.unpack_from("<8I", binary)
     require((magic, cpu, kind) == (0xfeedfacf, 0x100000c, 2), "Not an arm64 Mach-O executable")
@@ -33,6 +36,6 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
             platforms.append(struct.unpack_from("<I", binary, offset + 8)[0])
         offset += length
     require(platforms == [2], "Expected an iPhone device build")
-    for file in ["Garlic.png", "AppIcon60x60@2x.png", "AppIcon60x60@3x.png"]:
-        require(archive.read(prefix + file).startswith(b"\x89PNG\r\n\x1a\n"), "Missing icon")
+    require(prefix + "Assets.car" in names, "Missing assets")
+    require(archive.read(prefix + "AppIcon60x60@2x.png").startswith(b"\x89PNG\r\n\x1a\n"), "Missing icon")
 print("Verified unsigned iPhone arm64 alpha package.")

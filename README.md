@@ -16,6 +16,11 @@ The interface follows your browser's language preferences. Choose a language und
 instance on your PS5. Use the [Android release](https://github.com/earthonion/garlic-savemgr/releases/tag/android-v2.0.2)
 to install the app on Android 10 or newer.
 
+## iOS app
+
+[GarlicSaveMgr for iOS](ios/README.md) is an untested alpha, distributed as an
+unsigned IPA for sideloading.
+
 ## Local UI tests
 
 The Playwright suite mocks the native API and checks ZIP encryption, SFO geometry recovery, and import success/error reporting. Run it locally with Node.js 18 or newer:

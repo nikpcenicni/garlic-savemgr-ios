@@ -1,7 +1,11 @@
 name: iOS alpha
 on:
   push:
+    branches: ['**']
     tags: [ios-v0.1.0-alpha.2]
+    paths: ['ios/**', '.github/workflows/ios-alpha.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios-alpha.yml']
   workflow_dispatch:
     inputs:
       runner:
@@ -11,7 +15,17 @@ on:
         default: macos-latest
 permissions:
   contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
+  test:
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swift test --package-path ios/Core
   build:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
@@ -26,7 +40,7 @@ jobs:
           if-no-files-found: error
   publish:
     if: github.ref == 'refs/tags/ios-v0.1.0-alpha.2'
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -45,4 +59,6 @@ jobs:
         run: |
           cd dist
           sha256sum *.ipa > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false             --title "GarlicSaveMgr for iPhone 0.1.0-alpha.2" --notes-file ../ios/ALPHA.md             GarlicSaveMgr-iOS-0.1.0-alpha.2.ipa SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
+              --title "GarlicSaveMgr for iPhone 0.1.0-alpha.2" --notes-file ../ios/ALPHA.md \
+              GarlicSaveMgr-iOS-0.1.0-alpha.2.ipa SHA256SUMS.txt
