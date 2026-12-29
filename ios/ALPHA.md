@@ -1,13 +1,18 @@
-**Untested iPhone alpha · iOS 16+**
+**Untested iPhone and iPad alpha · iOS 16+**
 
-This unsigned IPA is for personal signing with AltStore Classic. It has not been tested on an iPhone or with a live PS5. Keep a separate copy of your saves.
+This unsigned IPA is for personal signing with AltStore Classic. It has not been tested on a physical device or with a live PS5. Keep a separate copy of your saves: unlike alpha.2, this build can change, replace and delete saves on the console.
 
-- Start Garlic SaveMgr v2.0.12 on your PS5 and join the same trusted Wi-Fi on your iPhone.
+- Start Garlic SaveMgr v2.0.12 on your PS5 and join the same trusted Wi-Fi on your device.
 - Install the IPA through AltStore Classic with AltServer on your Mac or Windows PC. Free Apple Accounts require a refresh every seven days.
-- Enter the PS5's private IP address and allow Local Network access.
-- Choose a profile, browse and search saves, and export encrypted copies with **Save to Files**.
-- You can also start a backup using the destination configured on your PS5, or link GarlicSaves to browse and download Save DB entries and private backups.
+- Enter the PS5's private IP address and allow Local Network access. Automatic search usually needs an entitlement that sideloaded builds lack.
 
-This build uses manual IP entry. Console imports, save editing, and decrypted exports are outside the alpha scope.
+New in alpha.3:
+
+- Browse, add, replace and delete files inside a save, and download it decrypted.
+- Copy saves to and from USB drives, export whole games and delete saves.
+- Import, encrypt, decrypt and resign save images.
+- Install slots from a ZIP, Save DB or your private backups.
+- Read formatted Save DB descriptions.
+- Use the app on iPad.
 
 Please report your iOS version, the step that failed and any error text. Leave out private save files, account information and approval codes.

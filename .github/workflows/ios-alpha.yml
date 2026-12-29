@@ -2,7 +2,7 @@ name: iOS alpha
 on:
   push:
     branches: ['**']
-    tags: [ios-v0.1.0-alpha.2]
+    tags: [ios-v0.1.0-alpha.3]
     paths: ['ios/**', '.github/workflows/ios-alpha.yml']
   pull_request:
     paths: ['ios/**', '.github/workflows/ios-alpha.yml']
@@ -52,7 +52,7 @@ jobs:
           name: launch-screenshot
           path: ios/build/launch.png
   publish:
-    if: github.ref == 'refs/tags/ios-v0.1.0-alpha.2'
+    if: github.ref == 'refs/tags/ios-v0.1.0-alpha.3'
     needs: [test, build, launch]
     runs-on: ubuntu-latest
     permissions:
@@ -65,7 +65,7 @@ jobs:
         with:
           name: GarlicSaveMgr-iOS-alpha
           path: dist
-      - run: python3 ios/verify.py dist/GarlicSaveMgr-iOS-0.1.0-alpha.2.ipa
+      - run: python3 ios/verify.py dist/GarlicSaveMgr-iOS-0.1.0-alpha.3.ipa
       - name: Publish the verified alpha
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,5 +73,5 @@ jobs:
           cd dist
           sha256sum *.ipa > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
-              --title "GarlicSaveMgr for iPhone 0.1.0-alpha.2" --notes-file ../ios/ALPHA.md \
-              GarlicSaveMgr-iOS-0.1.0-alpha.2.ipa SHA256SUMS.txt
+              --title "GarlicSaveMgr for iPhone and iPad 0.1.0-alpha.3" --notes-file ../ios/ALPHA.md \
+              GarlicSaveMgr-iOS-0.1.0-alpha.3.ipa SHA256SUMS.txt
