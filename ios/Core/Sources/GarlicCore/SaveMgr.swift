@@ -73,10 +73,31 @@ public final class SaveMgr: @unchecked Sendable {
         return try library(users: list!, saves: try await json("/api/saves"))
     }
 
+    public func status() async throws -> Bool { try await json("/api/status").bool("mounted") }
+    public func unmount() async throws { try await json("/api/unmount") }
+
     /// Saves are addressed by position, so confirm the position still means the same save.
     public func verify(_ save: Save, _ message: String = "The library changed. Refresh and select the save again.") async throws {
         let saves = try await load().saves
         try require(saves.indices.contains(save.index) && saves[save.index] == save, message)
+    }
+
+    public func mount(_ save: Save) async throws -> [Entry] {
+        try require(!(try await status()), "A save is already mounted. Finish it before opening another save.")
+        try await verify(save)
+        let data = try await json("/api/mount?idx=\(save.index)")
+        if data.text("title_id") != save.titleId || data.text("save_name") != save.name {
+            try await unmount()
+            throw SaveError("The library changed. Refresh and select the save again.")
+        }
+        return try entries(data)
+    }
+
+    public func files() async throws -> [Entry] { try entries(try await json("/api/files")) }
+
+    private func entries(_ data: JSON) throws -> [Entry] {
+        try data.objects("files").filter { !$0.bool("dir") }
+            .map { Entry(name: try $0.string("name"), size: $0.int("size")) }
     }
 
     /// SaveMgr streams most ZIPs without a length, so look for the archive's end record instead.

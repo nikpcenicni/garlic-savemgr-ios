@@ -16,8 +16,10 @@ Free Apple Accounts require a refresh every seven days.
 - **Console search:** the app looks for PS5 consoles on launch and waits for SaveMgr to start.
   iOS blocks the search broadcast unless the app is signed with Apple's multicast entitlement,
   which sideloaded builds normally lack. The last address you used is always offered.
+- **Edit a save:** browse its files, add, replace, download or delete them, and download the
+  decrypted save as a ZIP. Close the save to finish.
 
-The alpha has no payload delivery, console imports, save editing or decrypted exports.
+The alpha has no payload delivery and cannot import save images or ZIPs.
 Avoid changing the console library during a transfer. The app checks the
 selected index before starting a transfer, but the console can still rescan its library.
 Keep the app open during transfers, because iOS suspends apps in the background.

@@ -28,6 +28,11 @@ public struct Save: Equatable, Identifiable, Sendable {
     public var fileName: String { "\(titleId)_\(name)" }
 }
 
+public struct Entry: Equatable, Sendable {
+    public let name: String
+    public let size: Int64
+}
+
 public struct Library: Sendable {
     public let profiles: [Profile]
     public let saves: [Save]
@@ -63,6 +68,14 @@ public struct OnlineList: Sendable {
     public let more: Bool
     public let info: String
     public static let disconnected = OnlineList(connected: false, entries: [], more: false, info: "")
+}
+
+func baseName(_ path: String) -> String { path.components(separatedBy: "/").last ?? path }
+
+/// Rejects traversal, absolute and empty path components.
+public func safePath(_ path: String) -> Bool {
+    (1...512).contains(path.utf16.count) && !path.contains("\\") && !path.contains("\0") &&
+        path.components(separatedBy: "/").allSatisfy { !["", ".", ".."].contains($0) }
 }
 
 public struct SaveError: LocalizedError, Equatable {

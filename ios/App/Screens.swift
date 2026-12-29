@@ -119,16 +119,17 @@ struct DetailsScreen: View {
     var body: some View {
         Page {
             Button {
-                model.selected = nil
-            } label: { Label("Library", systemImage: "chevron.left").frame(minHeight: 44) }
+                if model.mounted { model.finishMount() } else { model.selected = nil }
+            } label: { Label(model.mounted ? "Close save" : "Library", systemImage: "chevron.left").frame(minHeight: 44) }
             Heading(save.title)
             Caption("\(save.titleId) · \(save.platform) · \(save.source)")
             Text(save.name).foregroundColor(.accent)
-            actions
+            if model.mounted { mounted } else { actions }
         }
     }
 
     @ViewBuilder private var actions: some View {
+        Button("Browse files") { model.mount() }.buttonStyle(PrimaryStyle())
         Tile("arrow.down.doc", "Download encrypted", "Original save image") {
             model.downloadRaw(save)
         }
@@ -137,6 +138,23 @@ struct DetailsScreen: View {
         }
     }
 
+    @ViewBuilder private var mounted: some View {
+        Button("Download decrypted ZIP") { model.download(save.fileName + ".zip", "/api/download") }.buttonStyle(PrimaryStyle())
+        Button("Add file") { model.addFile() }.frame(minHeight: 44)
+        ForEach(model.files, id: \.name) { file in
+            VStack(alignment: .leading, spacing: 0) {
+                Tile("pencil", file.name, "\(sizeText(file.size)) · Tap to replace") { model.replace(file) }
+                HStack(spacing: 24) {
+                    Button("Download file") {
+                        model.download(file.name.components(separatedBy: "/").last ?? file.name,
+                                       "/api/download_file?name=\(query(file.name))", zip: false)
+                    }
+                    Button("Delete") { model.delete(file) }.foregroundColor(.danger)
+                }
+                .font(.subheadline).frame(minHeight: 44).padding(.leading, 15)
+            }
+        }
+    }
 }
 
 struct SettingsScreen: View {

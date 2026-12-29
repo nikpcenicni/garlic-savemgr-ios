@@ -6,9 +6,24 @@ enum ManagerTab: String, CaseIterable {
     case library = "Library", online = "Online", settings = "Settings"
 }
 
+struct Confirmation {
+    let title: String
+    let message: String
+    var destructive = false
+    let action: () -> Void
+}
+
 struct TransferProgress: Equatable {
     let count: Int64
     let size: Int64
+}
+
+/// The one system file picker on screen, if any.
+struct PickerRequest: Identifiable {
+    let id = UUID()
+    let multiple: Bool
+    let zip: Bool
+    let picked: ([URL]) -> Void
 }
 
 /// A finished download waiting for the share sheet.
@@ -26,6 +41,7 @@ final class ManagerModel: ObservableObject {
     @Published private(set) var waitingForManager = false
     @Published var error: String?
     @Published var notice: String?
+    @Published var confirmation: Confirmation?
     @Published var console: Console?
     @Published var profile: Profile?
     @Published var library = Library(profiles: [], saves: [])
@@ -34,11 +50,14 @@ final class ManagerModel: ObservableObject {
     @Published var platform = "All"
     @Published var source = "All"
     @Published var selected: Save?
+    @Published var mounted = false
+    @Published var files: [Entry] = []
     @Published var online: OnlineList?
     @Published var catalog = true
     @Published var onlineQuery = ""
     @Published var page = 1
     @Published var code: String?
+    @Published var picker: PickerRequest?
     @Published var export: ExportedFile?
     @Published var lastHost: String
 
@@ -172,7 +191,27 @@ final class ManagerModel: ObservableObject {
     // MARK: Saves
 
     func open(_ save: Save) {
+        guard !mounted else { return }
+        files = []
         selected = save
+    }
+
+    func mount() {
+        guard let save = selected else { return }
+        work("Opening save") { [self] in
+            files = try await api.mount(save)
+            mounted = true
+        }
+    }
+
+    func finishMount() {
+        work("Closing save") { [self] in
+            try await api.unmount()
+            mounted = false
+            files = []
+            selected = nil
+            notice = "Save closed."
+        }
     }
 
     /// Downloads to temporary storage first, so a failed transfer never leaves a partial file in Files.
@@ -210,6 +249,67 @@ final class ManagerModel: ObservableObject {
             try await api.backup(save)
             notice = "Backup finished."
         }
+    }
+
+    // MARK: Files in a mounted save
+
+    func delete(_ entry: Entry) {
+        confirmation = Confirmation(title: "Delete this file?", message: "Remove \(entry.name) from the mounted save?",
+                                    destructive: true) { [self] in
+            work("Deleting file") { [self] in
+                try await api.json("/api/delete_file?name=\(query(entry.name))")
+                files = try await api.files()
+            }
+        }
+    }
+
+    func addFile() { pick { self.upload($0[0], as: nil) } }
+
+    func replace(_ entry: Entry) {
+        confirmation = Confirmation(title: "Replace file?", message: "Choose a replacement for \(entry.name).") { [self] in
+            pick { self.upload($0[0], as: entry.name) }
+        }
+    }
+
+    private func upload(_ doc: Document, as replaced: String?) {
+        work("Uploading file") { [self] in
+            defer { Workspace.discard(doc.url) }
+            let name = replaced ?? doc.name
+            if !safePath(name) { throw SaveError("Invalid file name.") }
+            if replaced == nil, try await api.json("/api/file_exists?name=\(query(name))").bool("exists") {
+                throw SaveError("This file already exists. Select it to replace it.")
+            }
+            try await api.json("/api/upload_file?name=\(query(name))", upload: doc)
+            files = try await api.files()
+            notice = "Uploaded to the mounted save. Close the save to finish."
+        }
+    }
+
+    // MARK: Pickers
+
+    private func pick(multiple: Bool = false, zip: Bool = false, _ use: @escaping ([Document]) -> Void) {
+        picker = PickerRequest(multiple: multiple, zip: zip) { [self] urls in
+            picker = nil
+            do {
+                let docs = try urls.map { url -> Document in
+                    let file = try Workspace.adopt(url)
+                    return try Document(name: file.lastPathComponent, url: file)
+                }
+                if !docs.isEmpty { use(docs) }
+            } catch { self.error = "Could not read this file." }
+        }
+    }
+
+    // MARK: Confirming and importing
+
+    func cancelConfirmation() {
+        confirmation = nil
+    }
+
+    func confirm() {
+        let action = confirmation?.action
+        confirmation = nil
+        action?()
     }
 
     // MARK: GarlicSaves

@@ -232,6 +232,18 @@ final class TransferTests: TemporaryFolderTestCase {
         XCTAssertEqual(id, #"{"page":2,"platform":"","q":"a b"}"#)
     }
 
+    func testMountRefusesChangedLibrary() async throws {
+        let api = start { _ in nil }
+        let save = try await api.load().saves[0]
+        let moved = Save(index: 0, title: "Other", titleId: "PPSA00002", name: "slot9", user: "p1",
+                         platform: "PS5", usb: false, backup: false)
+        await assertThrows { try await api.mount(moved) }
+        XCTAssertFalse(server.paths.contains { $0.hasPrefix("/api/mount") })
+        // A mismatched reply closes the wrong save again.
+        await assertThrows { try await api.mount(save) }
+        XCTAssertEqual(server.paths.last, "/api/unmount")
+    }
+
     func testUnreachableConsoleIsRetryable() async throws {
         let api = start { _ in nil }
         server.stop()

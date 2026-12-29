@@ -20,5 +20,11 @@ enum Workspace {
         return try folder().appendingPathComponent(safe)
     }
 
+    static func adopt(_ picked: URL) throws -> URL {
+        let target = try folder().appendingPathComponent(picked.lastPathComponent)
+        try FileManager.default.moveItem(at: picked, to: target)
+        return target
+    }
+
     static func discard(_ file: URL) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
 }

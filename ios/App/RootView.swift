@@ -19,6 +19,9 @@ struct RootView: View {
                     .onDisappear { model.exported(file.url, completed: false) }
             }
         }
+        .sheet(item: $model.picker) { request in
+            DocumentPicker(request: request).ignoresSafeArea()
+        }
     }
 }
 
@@ -114,6 +117,7 @@ private struct DialogLayer: View {
     @EnvironmentObject private var model: ManagerModel
 
     static func isVisible(_ model: ManagerModel) -> Bool {
+        if model.confirmation != nil { return true }
         return !model.busy.isEmpty || model.error != nil
     }
 
@@ -138,6 +142,13 @@ private struct DialogLayer: View {
             title("SaveMgr")
             Caption(message)
             Button("Close") { model.error = nil }.buttonStyle(PrimaryStyle())
+        } else if let question = model.confirmation {
+            title(question.title)
+            Caption(question.message)
+            HStack(spacing: 10) {
+                Button("Cancel") { model.cancelConfirmation() }.buttonStyle(OutlineStyle())
+                Button("Confirm") { model.confirm() }.buttonStyle(PrimaryStyle(destructive: question.destructive))
+            }
         }
     }
 
