@@ -53,6 +53,7 @@ final class ManagerModel: ObservableObject {
     @Published var selected: Save?
     @Published var mounted = false
     @Published var files: [Entry] = []
+    @Published private(set) var details: SaveDetails?
     @Published var tool: Tool?
     @Published private(set) var chosen: [Document] = []
     @Published var account = ""
@@ -81,6 +82,12 @@ final class ManagerModel: ObservableObject {
         // Lets check-launch.sh drive a real connection in the simulator.
         if let host = defaults.string(forKey: "connect") {
             connect(Console(host: host, label: "PS5"))
+            if defaults.bool(forKey: "browse") {
+                Task {
+                    await connection?.value
+                    if let save = library.saves.first { open(save); mount() }
+                }
+            }
             return
         }
         #endif
@@ -219,6 +226,7 @@ final class ManagerModel: ObservableObject {
     func open(_ save: Save) {
         guard !mounted else { return }
         files = []
+        details = nil
         selected = save
     }
 
@@ -227,6 +235,7 @@ final class ManagerModel: ObservableObject {
         work("Opening save") { [self] in
             files = try await api.mount(save)
             mounted = true
+            details = await api.details(files)
         }
     }
 
@@ -235,6 +244,7 @@ final class ManagerModel: ObservableObject {
             try await api.unmount()
             mounted = false
             files = []
+            details = nil
             selected = nil
             notice = "Save closed."
         }
@@ -331,9 +341,14 @@ final class ManagerModel: ObservableObject {
                                     destructive: true) { [self] in
             work("Deleting file") { [self] in
                 try await api.json("/api/delete_file?name=\(query(entry.name))")
-                files = try await api.files()
+                try await reloadFiles(changed: entry.name)
             }
         }
+    }
+
+    private func reloadFiles(changed name: String) async throws {
+        files = try await api.files()
+        if name.hasPrefix("sce_sys/") { details = await api.details(files) }
     }
 
     func addFile() { pick { self.upload($0[0], as: nil) } }
@@ -353,7 +368,7 @@ final class ManagerModel: ObservableObject {
                 throw SaveError("This file already exists. Select it to replace it.")
             }
             try await api.json("/api/upload_file?name=\(query(name))", upload: doc)
-            files = try await api.files()
+            try await reloadFiles(changed: name)
             notice = "Uploaded to the mounted save. Close the save to finish."
         }
     }

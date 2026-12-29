@@ -368,6 +368,60 @@ final class GameTests: XCTestCase {
     }
 }
 
+/// Builds a param.sfo with the given text values and one number.
+private func sfo(_ values: [(String, String)]) -> Data {
+    func little(_ value: Int, _ size: Int) -> [UInt8] { (0..<size).map { UInt8(value >> (8 * $0) & 255) } }
+    var keys: [UInt8] = [], data: [UInt8] = [], index: [UInt8] = []
+    let rows = values.map { ($0.0, Array($0.1.utf8) + [0], 0x0204) } + [("SAVEDATA_BLOCKS", little(65, 4), 0x0404)]
+    for (key, value, format) in rows {
+        index += little(keys.count, 2) + little(format, 2) + little(value.count, 4) + little(value.count, 4) + little(data.count, 4)
+        keys += Array(key.utf8) + [0]
+        data += value
+    }
+    let start = 20 + index.count
+    return Data([0, 0x50, 0x53, 0x46, 1, 1, 0, 0] + little(start, 4) + little(start + keys.count, 4) +
+        little(rows.count, 4) + index + keys + data)
+}
+
+final class DetailsTests: XCTestCase {
+    private let files = [Entry(name: "sce_sys/param.sfo", size: 900), Entry(name: "sce_sys/icon0.png", size: 3)]
+
+    func testReadsTextFromSfo() {
+        let data = sfo([("MAINTITLE", "Pokémon"), ("SUBTITLE", "Slot 2")])
+        XCTAssertEqual(sfoTexts(data), ["MAINTITLE": "Pokémon", "SUBTITLE": "Slot 2"])
+        XCTAssertEqual(sfoTexts(Data(repeating: 0, count: 900)), [:])
+        // Damaged files must not crash, wherever they are cut or changed.
+        for size in 0..<data.count { _ = sfoTexts(data.prefix(size)) }
+        for index in 4..<data.count {
+            var broken = data
+            broken[index] = 255
+            _ = sfoTexts(broken)
+        }
+    }
+
+    func testDescribesMountedSave() async {
+        let text = sfo([("MAINTITLE", "Game"), ("SUBTITLE", "Game"), ("DETAIL", " Chapter 4\n")])
+        let server = ConsoleServer {
+            $0.path == "/api/icon" ? ConsoleServer.Reply(type: "image/png", body: Data([1, 2, 3])) : .file(text)
+        }
+        defer { server.stop() }
+        let details = await SaveMgr(origin: server.origin).details(files)
+        XCTAssertEqual(details, SaveDetails(lines: ["Game", "Chapter 4"], picture: Data([1, 2, 3])))
+        XCTAssertEqual(server.paths, ["/api/download_file?name=sce_sys%2Fparam.sfo", "/api/icon"])
+    }
+
+    func testMissingDetailsAreNotErrors() async {
+        let server = ConsoleServer { $0.path == "/api/icon" ? .json("{}", status: 404) : .json(#"{"error":"File not found"}"#) }
+        defer { server.stop() }
+        let api = SaveMgr(origin: server.origin), none = SaveDetails(lines: [], picture: nil)
+        let empty = await api.details([])
+        XCTAssertEqual(empty, none)
+        XCTAssertEqual(server.paths, [])
+        let failed = await api.details(files)
+        XCTAssertEqual(failed, none)
+    }
+}
+
 final class DescriptionTests: XCTestCase {
     func testFormatsTextAndPreservesLineBreaks() {
         let source = "**Level 100**\n- *Coins*\n- `slot 1`\n- ~~Old save~~"

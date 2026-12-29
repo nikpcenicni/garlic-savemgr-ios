@@ -143,6 +143,29 @@ private struct GameCard: View {
     }
 }
 
+/// The open save's own picture and text, which can tell similar slots apart.
+private struct SaveSummary: View {
+    let details: SaveDetails
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let picture = details.picture.flatMap(UIImage.init(data:)) {
+                Image(uiImage: picture).resizable().scaledToFit().frame(maxHeight: 160)
+                    .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityLabel("Save picture")
+            }
+            ForEach(details.lines, id: \.self) { line in
+                Text(line).font(line == details.lines.first ? .headline : .subheadline)
+                    .foregroundColor(line == details.lines.first ? .bright : .muted)
+            }
+            if details.lines.isEmpty && details.picture == nil {
+                Caption("No title or picture available for this save.")
+            }
+        }
+        .padding(15).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
 struct DetailsScreen: View {
     @EnvironmentObject private var model: ManagerModel
     let save: Save
@@ -179,6 +202,7 @@ struct DetailsScreen: View {
     }
 
     @ViewBuilder private var mounted: some View {
+        if let details = model.details { SaveSummary(details: details) }
         Button("Download decrypted ZIP") { model.download(save.fileName + ".zip", "/api/download") }.buttonStyle(PrimaryStyle())
         Button("Add file") { model.addFile() }.frame(minHeight: 44)
         ForEach(model.files, id: \.name) { file in

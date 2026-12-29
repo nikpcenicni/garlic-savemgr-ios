@@ -67,6 +67,13 @@ public final class SaveMgr: @unchecked Sendable {
         try JSON(try await request(path, post: post, upload: upload).data).check()
     }
 
+    /// Reads a small file into memory.
+    func contents(_ path: String) async throws -> Data {
+        let reply = try await request(path, post: false)
+        try require(Exchange.isFile(reply.contentType), "Unexpected file response.")
+        return reply.data
+    }
+
     public func profiles() async throws -> JSON { try await json("/api/users") }
 
     public func load(users: JSON? = nil) async throws -> Library {
