@@ -1,4 +1,4 @@
-# GarlicSaveMgr for iPhone and iPad · 0.1.0-alpha.3
+# GarlicSaveMgr for iPhone and iPad · 0.1.0-alpha.4
 
 This is an **untested alpha** for iOS 16 or newer. Keep a separate backup of your saves.
 The unsigned IPA is intended for personal signing with AltStore Classic. Install it
@@ -16,6 +16,8 @@ Free Apple Accounts require a refresh every seven days.
 - **Console search:** the app looks for PS5 consoles on launch and waits for SaveMgr to start.
   iOS blocks the search broadcast unless the app is signed with Apple's multicast entitlement,
   which sideloaded builds normally lack. The last address you used is always offered.
+- **Library:** saves are grouped by game. Browsing a save shows its own picture, title and
+  description where it has them, which helps tell slots apart.
 - **Edit a save:** browse its files, add, replace, download or delete them, and download the
   decrypted save as a ZIP. Close the save to finish.
 - **USB:** copy a save to a drive on the console, or import one from it.

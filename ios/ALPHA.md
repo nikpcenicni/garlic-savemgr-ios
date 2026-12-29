@@ -6,7 +6,12 @@ This unsigned IPA is for personal signing with AltStore Classic. It has not been
 - Install the IPA through AltStore Classic with AltServer on your Mac or Windows PC. Free Apple Accounts require a refresh every seven days.
 - Enter the PS5's private IP address and allow Local Network access. Automatic search usually needs an entitlement that sideloaded builds lack.
 
-New in alpha.3:
+New in alpha.4:
+
+- Saves are grouped by game in the library.
+- Browsing a save shows its own picture, title, subtitle and description, where it has them.
+
+Added in alpha.3:
 
 - Browse, add, replace and delete files inside a save, and download it decrypted.
 - Copy saves to and from USB drives, export whole games and delete saves.

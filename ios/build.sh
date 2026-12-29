@@ -2,7 +2,7 @@
 # Builds an unsigned IPA. Requires macOS with Xcode 16 or newer.
 set -euo pipefail
 cd "$(dirname "$0")"
-output="$PWD/GarlicSaveMgr-iOS-0.1.0-alpha.3.ipa"
+output="$PWD/GarlicSaveMgr-iOS-0.1.0-alpha.4.ipa"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 xcodebuild -quiet -project GarlicSaveMgr.xcodeproj -scheme GarlicSaveMgr -configuration Release \
