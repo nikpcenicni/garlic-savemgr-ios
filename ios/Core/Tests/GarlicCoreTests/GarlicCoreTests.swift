@@ -354,6 +354,20 @@ final class TransferTests: TemporaryFolderTestCase {
     }
 }
 
+final class GameTests: XCTestCase {
+    func testGroupsSavesByGame() {
+        func save(_ index: Int, _ title: String, _ id: String, usb: Bool = false, backup: Bool = false) -> Save {
+            Save(index: index, title: title, titleId: id, name: "slot\(index)", user: "p1", platform: "PS5", usb: usb, backup: backup)
+        }
+        let result = games([save(0, "zeta", "PPSA00002"), save(1, "Alpha", "PPSA00001", usb: true),
+                            save(2, "Alpha", "PPSA00001", backup: true), save(3, "Alpha", "PPSA00001"),
+                            save(4, "Alpha", "CUSA00001"), save(5, "Alpha", "PPSA00001")])
+        XCTAssertEqual(result.map(\.id), ["CUSA00001", "PPSA00001", "PPSA00002"])
+        XCTAssertEqual(result[1].saves.map(\.index), [3, 5, 2, 1])
+        XCTAssertEqual(games([]), [])
+    }
+}
+
 final class DescriptionTests: XCTestCase {
     func testFormatsTextAndPreservesLineBreaks() {
         let source = "**Level 100**\n- *Coins*\n- `slot 1`\n- ~~Old save~~"

@@ -25,6 +25,8 @@ public struct Save: Equatable, Identifiable, Sendable {
 
     public var id: Int { index }
     public var source: String { usb ? "USB" : backup ? "Backup" : "Console" }
+    /// The save name without the prefix of PS4 images.
+    public var slot: String { name.hasPrefix("sdimg_") ? String(name.dropFirst(6)) : name }
     public var fileName: String { "\(titleId)_\(name)" }
 }
 

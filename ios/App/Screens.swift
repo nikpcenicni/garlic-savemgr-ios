@@ -75,7 +75,6 @@ struct LibraryScreen: View {
                     $0.range(of: model.search, options: .caseInsensitive) != nil
                 })
         }
-        .sorted { ($0.title.lowercased(), $0.index) < ($1.title.lowercased(), $1.index) }
     }
 
     var body: some View {
@@ -103,12 +102,44 @@ struct LibraryScreen: View {
             }
             Caption(saves.count == 1 ? "1 save" : "\(saves.count) saves")
             if saves.isEmpty { Caption("No saves match this profile and filter.") }
-            ForEach(saves) { save in
-                let slot = save.name.hasPrefix("sdimg_") ? String(save.name.dropFirst(6)) : save.name
-                Tile("list.bullet", save.title, "\(save.platform) · \(save.source) · \(slot)") { model.open(save) }
-            }
+            ForEach(games(saves)) { GameCard(game: $0) }
         }
         .refreshable { await model.refresh()?.value }
+    }
+}
+
+/// One game with a row for each of its saves.
+private struct GameCard: View {
+    @EnvironmentObject private var model: ManagerModel
+    let game: Game
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(game.title).font(.headline).foregroundColor(.bright).accessibilityAddTraits(.isHeader)
+                Text("\(game.id) · \(game.saves.count == 1 ? "1 save" : "\(game.saves.count) saves")")
+                    .font(.footnote).foregroundColor(.muted)
+            }
+            .padding(15)
+            ForEach(game.saves) { save in
+                Divider().overlay(Color.line)
+                Button { model.open(save) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(save.slot).foregroundColor(.accent)
+                            Text("\(save.platform) · \(save.source)").font(.subheadline).foregroundColor(.muted)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.footnote.bold()).foregroundColor(.muted)
+                    }
+                    .padding(.horizontal, 15).padding(.vertical, 10).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.panel, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
