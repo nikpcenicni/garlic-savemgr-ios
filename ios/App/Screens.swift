@@ -144,6 +144,7 @@ struct DetailsScreen: View {
         Tile("square.stack.3d.up", "Export decrypted game", "All slots as a ZIP") {
             model.download("\(save.titleId)_decrypted.zip", "/api/export_title_dec?id=\(query(save.titleId))&uid=\(query(save.user))")
         }
+        Button("Delete save") { model.delete(save) }.foregroundColor(.danger).frame(minHeight: 44)
     }
 
     @ViewBuilder private var mounted: some View {

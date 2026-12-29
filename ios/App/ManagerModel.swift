@@ -283,6 +283,22 @@ final class ManagerModel: ObservableObject {
         }
     }
 
+    func delete(_ save: Save) {
+        confirmation = Confirmation(
+            title: "Delete this save?",
+            message: "\(save.title) · \(save.name)\nThis permanently removes the selected save from \(save.source).",
+            destructive: true
+        ) { [self] in
+            work("Deleting save") { [self] in
+                try await api.verify(save, "The library changed. Refresh before deleting.")
+                try await api.json("/api/delete_save?idx=\(save.index)")
+                selected = nil
+                try await reload()
+                notice = "Save deleted."
+            }
+        }
+    }
+
     // MARK: Files in a mounted save
 
     func delete(_ entry: Entry) {
