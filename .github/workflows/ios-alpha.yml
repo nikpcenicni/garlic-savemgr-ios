@@ -20,14 +20,14 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
   test:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || (github.event_name == 'push' && vars.IOS_ALPHA_RUNNER) || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: swift test --package-path ios/Core
   build:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || (github.event_name == 'push' && vars.IOS_ALPHA_RUNNER) || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,7 +39,7 @@ jobs:
           path: ios/*.ipa
           if-no-files-found: error
   launch:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || (github.event_name == 'push' && vars.IOS_ALPHA_RUNNER) || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
