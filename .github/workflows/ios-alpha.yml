@@ -38,9 +38,22 @@ jobs:
           name: GarlicSaveMgr-iOS-alpha
           path: ios/*.ipa
           if-no-files-found: error
+  launch:
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ios/check-launch.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-screenshot
+          path: ios/build/launch.png
   publish:
     if: github.ref == 'refs/tags/ios-v0.1.0-alpha.2'
-    needs: [test, build]
+    needs: [test, build, launch]
     runs-on: ubuntu-latest
     permissions:
       contents: write

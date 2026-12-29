@@ -77,6 +77,13 @@ final class ManagerModel: ObservableObject {
     init() {
         lastHost = defaults.string(forKey: "host") ?? ""
         Workspace.reset()
+        #if DEBUG
+        // Lets check-launch.sh drive a real connection in the simulator.
+        if let host = defaults.string(forKey: "connect") {
+            connect(Console(host: host, label: "PS5"))
+            return
+        }
+        #endif
         discover()
     }
 

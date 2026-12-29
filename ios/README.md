@@ -38,6 +38,7 @@ Use macOS with Xcode 16 or newer, from the repository root:
 ```sh
 swift test --package-path ios/Core   # console client tests
 bash ios/build.sh                    # unsigned arm64 IPA in ios/
+bash ios/check-launch.sh             # launch in the simulator against a mock console
 ```
 
 `Core` holds the console client and has no UI code. `App` holds the SwiftUI screens. Open
