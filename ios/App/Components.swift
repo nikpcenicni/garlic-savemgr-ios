@@ -131,13 +131,14 @@ struct AlphaLabel: View {
     var body: some View { Text("ALPHA").font(.caption.bold()).foregroundColor(.orange) }
 }
 
-/// Scrolling page shared by all screens.
+/// Scrolling page shared by all screens, limited to a readable width on iPad.
 struct Page<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) { content }
                 .padding(.horizontal, 20).padding(.bottom, 24)
+                .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
     }

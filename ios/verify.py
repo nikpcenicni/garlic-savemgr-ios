@@ -23,7 +23,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     require(info["NSLocalNetworkUsageDescription"], "Missing local network prompt")
     require(info["CFBundleIdentifier"] == "com.garlicsaves.savemgr.ios", "Unexpected bundle identifier")
     require(info["MinimumOSVersion"] == "16.0", "Unexpected minimum iOS version")
-    require(info["UIDeviceFamily"] == [1], "Unexpected device family")
+    require(info["UIDeviceFamily"] == [1, 2], "Unexpected device family")
     binary = archive.read(prefix + "GarlicSaveMgr")
     magic, cpu, _, kind, count, *_ = struct.unpack_from("<8I", binary)
     require((magic, cpu, kind) == (0xfeedfacf, 0x100000c, 2), "Not an arm64 Mach-O executable")
