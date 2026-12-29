@@ -100,7 +100,7 @@ private struct OnlineCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(row.title).font(.headline).foregroundColor(.bright).lineLimit(2)
                     if catalog {
-                        Text(row.styled).font(.subheadline).foregroundColor(.muted).lineLimit(3)
+                        Text(row.description(preview: true).styled).font(.subheadline).foregroundColor(.muted).lineLimit(3)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -127,12 +127,18 @@ private struct DescriptionSheet: View {
     let row: OnlineSave
 
     var body: some View {
+        let description = row.description(preview: false)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(row.title).font(.title2.bold()).foregroundColor(.bright)
                     Caption(row.titleId)
-                    Text(row.styled).foregroundColor(.bright).textSelection(.enabled)
+                    Text(description.styled).foregroundColor(.bright).textSelection(.enabled)
+                    ForEach(description.links, id: \.self) { link in
+                        if let url = URL(string: link) {
+                            Link(destination: url) { Text(link).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading) }
+                        }
+                    }
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -145,12 +151,24 @@ private struct DescriptionSheet: View {
 }
 
 private extension OnlineSave {
-    /// Inline Markdown only, with links left inert.
+    func description(preview: Bool) -> Description {
+        let text = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return formatDescription(text.isEmpty ? "No description provided." : text, preview: preview)
+    }
+}
+
+private extension Description {
     var styled: AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        let source = detail.isEmpty ? "No description provided." : detail
-        var text = (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
-        text.link = nil
-        return text
+        runs.reduce(into: AttributedString()) { result, run in
+            var part = AttributedString(run.text)
+            var intent: InlinePresentationIntent = []
+            if run.style.contains(.bold) { intent.insert(.stronglyEmphasized) }
+            if run.style.contains(.italic) { intent.insert(.emphasized) }
+            if run.style.contains(.strike) { intent.insert(.strikethrough) }
+            if run.style.contains(.code) { intent.insert(.code); part.foregroundColor = Color(hex: 0xc5c1ff) }
+            if !intent.isEmpty { part.inlinePresentationIntent = intent }
+            if run.style.contains(.link) { part.foregroundColor = Color.accent; part.underlineStyle = .single }
+            result += part
+        }
     }
 }

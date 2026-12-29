@@ -25,6 +25,7 @@ Free Apple Accounts require a refresh every seven days.
   matching `.bin` file together.
 - **Import from a ZIP or GarlicSaves:** choose a slot and confirm the destination before it is
   installed. ZIPs are limited to 512 MB and checked for unsafe paths.
+- **Save DB descriptions** show their full formatting. Images are never loaded.
 
 The alpha has no payload delivery. Avoid changing the console library during a transfer. The app checks the
 selected index before starting a transfer, but the console can still rescan its library.

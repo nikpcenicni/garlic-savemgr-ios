@@ -354,3 +354,27 @@ final class TransferTests: TemporaryFolderTestCase {
     }
 }
 
+final class DescriptionTests: XCTestCase {
+    func testFormatsTextAndPreservesLineBreaks() {
+        let source = "**Level 100**\n- *Coins*\n- `slot 1`\n- ~~Old save~~"
+        let full = formatDescription(source, preview: false)
+        XCTAssertEqual(full.text, "Level 100\n• Coins\n• slot 1\n• Old save")
+        XCTAssertEqual(full.runs.filter { !$0.style.isEmpty }.map(\.style), [.bold, .italic, .code, .strike])
+        XCTAssertEqual(formatDescription(source, preview: true).text, "Level 100 • Coins • slot 1 • Old save")
+    }
+
+    func testRespectsExplicitLinksAndKeepsMediaInert() {
+        let source = "[Guide](https://example.org) ![Cover](https://example.org/image.png) [Bad](javascript:alert(1))"
+        let full = formatDescription(source, preview: false)
+        XCTAssertEqual(full.links, ["https://example.org"])
+        XCTAssertEqual(full.text, "Guide Cover Bad")
+        XCTAssertEqual(formatDescription("<b>Text</b>", preview: false).text, "<b>Text</b>")
+        XCTAssertEqual(formatDescription("[x](https://user@example.org)", preview: false).links, [])
+    }
+
+    func testKeepsOrderedListsAndHeadings() {
+        XCTAssertEqual(formatDescription("# Details\n\n3. First\n4. Second", preview: false).text,
+                       "Details\n3. First\n4. Second")
+        XCTAssertEqual(formatDescription("> Quoted\n\nAfter \"it\"", preview: false).text, "❯ Quoted\nAfter \"it\"")
+    }
+}
