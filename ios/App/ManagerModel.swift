@@ -4,6 +4,7 @@ import UIKit
 
 enum ManagerTab: String, CaseIterable {
     case library = "Library", online = "Online", settings = "Settings"
+    case tools = "Tools"
 }
 
 struct Confirmation {
@@ -52,12 +53,16 @@ final class ManagerModel: ObservableObject {
     @Published var selected: Save?
     @Published var mounted = false
     @Published var files: [Entry] = []
+    @Published var tool: Tool?
+    @Published private(set) var chosen: [Document] = []
+    @Published var account = ""
     @Published var online: OnlineList?
     @Published var catalog = true
     @Published var onlineQuery = ""
     @Published var page = 1
     @Published var code: String?
     @Published var usb: [Int]?
+    @Published var importing = false
     @Published var picker: PickerRequest?
     @Published var export: ExportedFile?
     @Published var lastHost: String
@@ -157,6 +162,8 @@ final class ManagerModel: ObservableObject {
         profile = nil
         online = nil
         code = nil
+        closeTool()
+        account = ""
         discover()
     }
 
@@ -166,6 +173,8 @@ final class ManagerModel: ObservableObject {
         selected = nil
         online = nil
         code = nil
+        account = ""
+        closeTool()
         page = 1
         if tab == .online { loadOnline() }
     }
@@ -186,6 +195,7 @@ final class ManagerModel: ObservableObject {
     func show(_ value: ManagerTab) {
         tab = value
         selected = nil
+        closeTool()
         if value == .online && online == nil { loadOnline() }
     }
 
@@ -348,10 +358,97 @@ final class ManagerModel: ObservableObject {
         }
     }
 
+    // MARK: Tools
+
+    func openTool(_ value: Tool) {
+        discardChosen()
+        tool = value
+    }
+
+    func closeTool() {
+        discardChosen()
+        tool = nil
+    }
+
+    private func discardChosen() {
+        chosen.forEach { Workspace.discard($0.url) }
+        chosen = []
+    }
+
+    func chooseFiles() {
+        pick(multiple: true) { [self] docs in
+            discardChosen()
+            chosen = docs
+        }
+    }
+
+    func runTool() {
+        guard let action = tool, let user = profile, !chosen.isEmpty else { return }
+        let docs = chosen
+        let account = account
+        work(action.label) { [self] in
+            if action == .install {
+                let preview = try await api.prepare(action, docs, profile: user, account: account)
+                if preview.bool("sfo_zeroed") {
+                    try await api.unmount()
+                    throw SaveError("This save needs metadata recovery before import.")
+                }
+                importPreview(preview, user)
+                return
+            }
+            let name: String
+            switch action {
+            case .decrypt: name = "decrypted.zip"
+            case .encrypt: name = "encrypted.zip"
+            default: name = docs.count == 2 ? "encrypted.zip" : "resigned-save"
+            }
+            let target = try Workspace.file(named: name)
+            do { try await api.convert(action, docs, profile: user, account: account, to: target) } catch {
+                Workspace.discard(target)
+                throw error
+            }
+            export = ExportedFile(url: target)
+        }
+    }
+
+    func useCurrentAccount() {
+        work("Reading active account") { [self] in
+            account = try await api.json("/api/account_current").string("account_id")
+        }
+    }
+
     // MARK: Confirming and importing
+
+    private func importPreview(_ preview: JSON, _ user: Profile) {
+        importing = true
+        let existing = preview.bool("exists")
+        confirmation = Confirmation(
+            title: existing ? "Replace save?" : "Install this save?",
+            message: "\(preview.text("title_id")) · \(preview.text("dir_name"))\nProfile: \(user.name)" +
+                (existing ? "\nThis will replace the existing slot." : ""),
+            destructive: existing
+        ) { [self] in
+            work("Installing save") { [self] in
+                let result = try await api.json("/api/import_finish?uid=\(query(user.id))")
+                if result.bool("sfo_zeroed") { throw SaveError("The console requires metadata recovery.") }
+                importing = false
+                try await reload()
+                notice = result.text("warning").isEmpty ? "Save imported." : result.text("warning")
+                show(.library)
+            }
+        }
+    }
+
+    func cancelImport() {
+        work("Cancelling import") { [self] in
+            try await api.unmount()
+            importing = false
+        }
+    }
 
     func cancelConfirmation() {
         confirmation = nil
+        if importing { cancelImport() }
     }
 
     func confirm() {

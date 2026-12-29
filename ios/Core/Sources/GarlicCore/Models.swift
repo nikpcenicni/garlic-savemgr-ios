@@ -70,6 +70,11 @@ public struct OnlineList: Sendable {
     public static let disconnected = OnlineList(connected: false, entries: [], more: false, info: "")
 }
 
+public enum Tool: String, CaseIterable, Sendable {
+    case install = "Import", decrypt = "Decrypt", encrypt = "Encrypt", resign = "Resign"
+    public var label: String { rawValue }
+}
+
 func baseName(_ path: String) -> String { path.components(separatedBy: "/").last ?? path }
 
 /// Rejects traversal, absolute and empty path components.

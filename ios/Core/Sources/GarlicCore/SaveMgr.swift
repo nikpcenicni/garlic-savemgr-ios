@@ -27,6 +27,7 @@ public func waitForProfiles(
 public final class SaveMgr: @unchecked Sendable {
     private let origin: String
     private let progress: ProgressHandler
+    private var transferId: String?
 
     public convenience init(host: String, progress: @escaping ProgressHandler = { _, _ in }) throws {
         try require(privateAddress(host), "Use a private IPv4 address from your PS5 settings.")
@@ -43,6 +44,7 @@ public final class SaveMgr: @unchecked Sendable {
         try require(url.absoluteString.utf8.count < 2048, "The request is too long.")
         var request = URLRequest(url: url, timeoutInterval: path == "/api/users" ? 5 : 90)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if let transferId { request.setValue(transferId, forHTTPHeaderField: "X-Garlic-Transfer") }
         if path.hasPrefix("/api/cloud/") {
             request.setValue(origin, forHTTPHeaderField: "Origin")
             request.setValue("1", forHTTPHeaderField: "X-Garlic-Local")
@@ -127,6 +129,21 @@ public final class SaveMgr: @unchecked Sendable {
         }
     }
 
+    public func transfer<T>(_ action: () async throws -> T) async throws -> T {
+        let id = try await json("/api/transfer_begin", post: true).string("id")
+        try require(matches(id, "[0-9A-Fa-f]{16}"), "Invalid transfer ID.")
+        transferId = id
+        defer { transferId = nil }
+        do {
+            let result = try await action()
+            try await json("/api/transfer_end", post: true)
+            return result
+        } catch {
+            _ = try? await json("/api/transfer_cancel", post: true)
+            throw error
+        }
+    }
+
     public func cloud(_ action: String, _ profile: Profile, id: String = "") -> String {
         "/api/cloud/garlicsaves/\(action)?uid=\(query(profile.id))&id=\(query(id))"
     }
@@ -172,4 +189,58 @@ public final class SaveMgr: @unchecked Sendable {
         throw SaveError("The backup is still running. Check the console.")
     }
 
+    /// Checks a selection before anything is sent and returns the image with its optional PS4 key.
+    static func pair(_ tool: Tool, _ docs: [Document], account: String) throws -> (image: Document, key: Document?) {
+        let keys = docs.filter { $0.name.lowercased().hasSuffix(".bin") }
+        let images = docs.filter { !$0.name.lowercased().hasSuffix(".bin") }
+        guard images.count == 1, keys.count <= 1, let image = images.first else {
+            throw SaveError("Choose one save image and its .bin companion for PS4.")
+        }
+        if let key = keys.first {
+            let base = image.name.hasPrefix("sdimg_") ? String(image.name.dropFirst(6)) : image.name
+            try require(key.name.lowercased() == (base + ".bin").lowercased(), "Choose the matching PS4 .bin file.")
+        }
+        if tool == .encrypt {
+            try require(image.name.lowercased().hasSuffix(".zip") && keys.isEmpty, "Choose a decrypted ZIP.")
+        }
+        if tool == .resign || tool == .encrypt && !account.isEmpty {
+            try require(matches(account, "[0-9a-fA-F]{16}"), "Enter a 16-digit hexadecimal account ID.")
+        }
+        return (image, keys.first)
+    }
+
+    public func prepare(_ tool: Tool, _ docs: [Document], profile: Profile, account: String) async throws -> JSON {
+        let (image, key) = try Self.pair(tool, docs, account: account)
+        try require(!(try await status()), "Finish the mounted save first.")
+        if let key { try await json("/api/upload_key", upload: key) }
+        let suffix = key == nil ? "" : "&ps4=1"
+        let path: String
+        switch tool {
+        case .install: path = "/api/import_encrypted?uid=\(query(profile.id))\(suffix)"
+        case .decrypt: path = "/api/decrypt_upload?name=\(query(image.name))\(suffix)"
+        case .encrypt: path = "/api/encrypt_upload" + (account.isEmpty ? "" : "?aid=\(query(account))")
+        case .resign: path = "/api/resign?aid=\(query(account))\(suffix)"
+        }
+        return try await json(path, upload: image)
+    }
+
+    /// Runs a tool that produces a file and stores the result at `target`.
+    public func convert(_ tool: Tool, _ docs: [Document], profile: Profile, account: String, to target: URL) async throws {
+        let image = try Self.pair(tool, docs, account: account).image
+        try await transfer {
+            let result = try await prepare(tool, docs, profile: profile, account: account)
+            let path: String
+            switch tool {
+            case .install: throw SaveError("Unsupported action.")
+            case .decrypt: path = "/api/download"
+            case .encrypt:
+                let name = result.text("encrypted_name")
+                path = "/api/encrypt_download?name=\(query(name.isEmpty ? "save" : name))"
+            case .resign:
+                path = "/api/resign_download?name=\(query(image.name + "_resigned"))" + (docs.count == 2 ? "&ps4=1" : "")
+            }
+            try await download(path, to: target, zip: tool == .decrypt)
+            if tool == .decrypt { try await unmount() }
+        }
+    }
 }

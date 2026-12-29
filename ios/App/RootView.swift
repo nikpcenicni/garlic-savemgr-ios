@@ -35,12 +35,15 @@ private struct ConnectedView: View {
                 // Keeps the library's scroll position while a save is open.
                 TabView(selection: Binding(get: { model.tab }, set: { model.show($0) })) {
                     page("Library", "list.bullet", .library) { LibraryScreen() }
+                    page("Tools", "wrench.and.screwdriver", .tools) { ToolsScreen() }
                     page("Online", "square.and.arrow.up", .online) { OnlineScreen() }
                     page("Settings", "gearshape", .settings) { SettingsScreen() }
                 }
-                .accessibilityHidden(model.selected != nil)
+                .accessibilityHidden(model.selected != nil || model.tool != nil)
                 if let save = model.selected {
                     DetailsScreen(save: save).background(Color.ink.ignoresSafeArea())
+                } else if let tool = model.tool {
+                    ToolScreen(tool: tool).background(Color.ink.ignoresSafeArea())
                 }
             }
         }
@@ -86,7 +89,7 @@ private struct Header: View {
                 }
             }
             .accessibilityLabel("Profile: \(model.profile?.name ?? "")")
-            .disabled(model.selected != nil)
+            .disabled(model.selected != nil || model.tool != nil)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
     }
@@ -119,6 +122,7 @@ private struct DialogLayer: View {
     static func isVisible(_ model: ManagerModel) -> Bool {
         if model.confirmation != nil { return true }
         if model.usb != nil { return true }
+        if model.importing { return true }
         return !model.busy.isEmpty || model.error != nil
     }
 
@@ -154,6 +158,10 @@ private struct DialogLayer: View {
             title("Choose USB drive")
             choices(drives.map { "USB \($0)" }) { model.dumpUsb(drives[$0]) }
             Button("Cancel") { model.usb = nil }.buttonStyle(OutlineStyle())
+        } else {
+            title("Finish the pending import")
+            Caption("Close the staged save on the PS5 before continuing.")
+            Button("Close save") { model.cancelImport() }.buttonStyle(PrimaryStyle())
         }
     }
 

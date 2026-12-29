@@ -166,6 +166,49 @@ struct DetailsScreen: View {
     }
 }
 
+struct ToolsScreen: View {
+    @EnvironmentObject private var model: ManagerModel
+
+    var body: some View {
+        Page {
+            Heading("Save tools")
+            Tile("plus", "Import", "Install a save on \(model.profile?.name ?? "")") { model.openTool(.install) }
+            Tile("lock.open", "Decrypt", "Export a save as a ZIP") { model.openTool(.decrypt) }
+            Tile("lock", "Encrypt", "Create a save from a decrypted ZIP") { model.openTool(.encrypt) }
+            Tile("person", "Resign", "Change the account ID on a save") { model.openTool(.resign) }
+        }
+    }
+}
+
+struct ToolScreen: View {
+    @EnvironmentObject private var model: ManagerModel
+    let tool: Tool
+
+    var body: some View {
+        Page {
+            Button { model.closeTool() } label: { Label("Tools", systemImage: "chevron.left").frame(minHeight: 44) }
+            Heading(tool.label)
+            Caption(tool == .encrypt ? "Choose one decrypted ZIP."
+                    : "Choose a PS5 save image. For PS4, select the image and matching .bin file together.")
+            if tool == .install {
+                Caption("Destination: \(model.profile?.name ?? "")")
+            }
+            if tool == .resign || tool == .encrypt {
+                InputField(hint: tool == .encrypt ? "Account ID (optional)" : "Account ID", text: Binding(
+                    get: { model.account },
+                    set: { model.account = String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(16)) }
+                )).keyboardType(.asciiCapable)
+                Button("Use active PS5 account") { model.useCurrentAccount() }.frame(minHeight: 44)
+            }
+            Button(model.chosen.isEmpty ? "Choose files" : "Choose different files") { model.chooseFiles() }
+                .buttonStyle(OutlineStyle())
+            ForEach(model.chosen, id: \.url) { Caption($0.name) }
+            Button(tool.label) { model.runTool() }.buttonStyle(PrimaryStyle())
+                .disabled(model.chosen.isEmpty || tool == .resign && model.account.count != 16)
+        }
+    }
+}
+
 struct SettingsScreen: View {
     @EnvironmentObject private var model: ManagerModel
 

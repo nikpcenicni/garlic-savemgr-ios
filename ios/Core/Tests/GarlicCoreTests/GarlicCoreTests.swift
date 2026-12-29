@@ -244,6 +244,36 @@ final class TransferTests: TemporaryFolderTestCase {
         XCTAssertEqual(server.paths.last, "/api/unmount")
     }
 
+    func testConvertUsesTransferAndCancelsOnFailure() async throws {
+        let api = start { $0.path == "/api/download" ? .file(emptyZip) : nil }
+        let image = try document("slot one", Data([1, 2]))
+        try await api.convert(.decrypt, [image], profile: profile, account: "", to: folder.appendingPathComponent("a"))
+        XCTAssertEqual(server.paths, ["/api/transfer_begin", "/api/status", "/api/decrypt_upload?name=slot%20one",
+                                      "/api/download", "/api/unmount", "/api/transfer_end"])
+        XCTAssertNil(server.requests[0].headers["x-garlic-transfer"])
+        XCTAssertTrue(server.requests.dropFirst().allSatisfy { $0.headers["x-garlic-transfer"] == "0123456789abcdef" })
+        server.stop()
+
+        let failing = start { $0.path.hasPrefix("/api/resign?") ? .json(#"{"error":"Bad image"}"#) : nil }
+        await assertThrows("Bad image") {
+            try await failing.convert(.resign, [image], profile: self.profile, account: "0123456789abcdef",
+                                      to: self.folder.appendingPathComponent("b"))
+        }
+        XCTAssertEqual(server.paths.last, "/api/transfer_cancel")
+    }
+
+    func testRejectsMismatchedSelection() throws {
+        let image = try document("sdimg_slot", Data([1])), key = try document("slot.bin", Data([1]))
+        let other = try document("other.bin", Data([1])), zip = try document("a.zip", Data([1]))
+        XCTAssertEqual(try SaveMgr.pair(.decrypt, [key, image], account: "").key, key)
+        XCTAssertThrowsError(try SaveMgr.pair(.decrypt, [image, other], account: ""))
+        XCTAssertThrowsError(try SaveMgr.pair(.decrypt, [key], account: ""))
+        XCTAssertThrowsError(try SaveMgr.pair(.decrypt, [image, zip], account: ""))
+        XCTAssertThrowsError(try SaveMgr.pair(.encrypt, [image], account: ""))
+        XCTAssertNoThrow(try SaveMgr.pair(.encrypt, [zip], account: ""))
+        XCTAssertThrowsError(try SaveMgr.pair(.resign, [image], account: "xyz"))
+    }
+
     func testUnreachableConsoleIsRetryable() async throws {
         let api = start { _ in nil }
         server.stop()
