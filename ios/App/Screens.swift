@@ -138,6 +138,12 @@ struct DetailsScreen: View {
             Tile("icloud.and.arrow.up", "Back up to cloud", "Use the destination configured on your PS5") { model.backup() }
         }
         Tile("externaldrive", "Copy to USB", "Choose a drive connected to the console") { model.usbList() }
+        Tile("square.stack", "Export game", "All save slots for this title") {
+            model.download("\(save.titleId)_saves.zip", "/api/export_title?id=\(query(save.titleId))&uid=\(query(save.user))")
+        }
+        Tile("square.stack.3d.up", "Export decrypted game", "All slots as a ZIP") {
+            model.download("\(save.titleId)_decrypted.zip", "/api/export_title_dec?id=\(query(save.titleId))&uid=\(query(save.user))")
+        }
     }
 
     @ViewBuilder private var mounted: some View {

@@ -19,6 +19,7 @@ Free Apple Accounts require a refresh every seven days.
 - **Edit a save:** browse its files, add, replace, download or delete them, and download the
   decrypted save as a ZIP. Close the save to finish.
 - **USB:** copy a save to a drive on the console, or import one from it.
+- **Export a game:** download every slot of a title, encrypted or decrypted.
 
 The alpha has no payload delivery and cannot import save images or ZIPs.
 Avoid changing the console library during a transfer. The app checks the
