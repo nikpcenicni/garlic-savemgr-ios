@@ -3,9 +3,13 @@ import SwiftUI
 
 struct DiscoveryScreen: View {
     @EnvironmentObject private var model: ManagerModel
+    @State private var manual = false
     @State private var address = ""
 
     private var host: String { address.trimmingCharacters(in: .whitespaces) }
+    // Broadcast search is unavailable in most sideloaded builds, so offer the address right away.
+    private var showAddress: Bool { manual || !model.searching && model.consoles.isEmpty }
+
     var body: some View {
         Page {
             HStack {
@@ -18,12 +22,34 @@ struct DiscoveryScreen: View {
                 Image(systemName: "wifi").font(.title).foregroundColor(.mint).accessibilityHidden(true)
                 Heading("Choose your PS5")
                 Caption("Start SaveMgr on your console. Keep your device and PS5 on the same trusted Wi-Fi network.")
+                if model.searching {
+                    HStack(spacing: 10) { ProgressView().tint(.mint); Caption("Looking for consoles…") }
+                }
             }
             .padding(22).frame(maxWidth: .infinity, alignment: .leading)
             .background(LinearGradient(colors: [Color(hex: 0x2b2855), Color(hex: 0x171f36)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: RoundedRectangle(cornerRadius: 26))
-            Group {
+            ForEach(model.consoles, id: \.host) { console in
+                Tile("play.fill", console.label, console.host) { model.connect(console) }
+            }
+            if !model.lastHost.isEmpty, !model.consoles.contains(where: { $0.host == model.lastHost }) {
+                Tile("clock", "Last connected", model.lastHost) {
+                    model.connect(Console(host: model.lastHost, label: "PS5"))
+                }
+            }
+            if !model.searching && model.consoles.isEmpty {
+                Caption("No PS5 found automatically. Enter the address from Settings → Network → Connection Status on your PS5.")
+            }
+            HStack {
+                Button("Scan again") { model.discover() }.disabled(model.searching)
+                Spacer()
+                if model.searching || !model.consoles.isEmpty {
+                    Button(manual ? "Hide address" : "Enter IP address") { manual.toggle() }
+                }
+            }
+            .frame(minHeight: 44)
+            if showAddress {
                 InputField(hint: "PS5 local IP address", text: $address, submit: connect)
                     .keyboardType(.numbersAndPunctuation).submitLabel(.go)
                 Button("Connect", action: connect).buttonStyle(PrimaryStyle()).disabled(!privateAddress(host))

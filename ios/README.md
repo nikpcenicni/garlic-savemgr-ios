@@ -11,8 +11,14 @@ Free Apple Accounts require a refresh every seven days.
    For a console backup, configure the destination on the PS5 first.
 4. Use **Online** to link GarlicSaves and download from Save DB or your own backups.
 
-The alpha has no automatic discovery, payload delivery, console imports, save editing or
-decrypted exports. Avoid changing the console library during a transfer. The app checks the
+## Features
+
+- **Console search:** the app looks for PS5 consoles on launch and waits for SaveMgr to start.
+  iOS blocks the search broadcast unless the app is signed with Apple's multicast entitlement,
+  which sideloaded builds normally lack. The last address you used is always offered.
+
+The alpha has no payload delivery, console imports, save editing or decrypted exports.
+Avoid changing the console library during a transfer. The app checks the
 selected index before starting a transfer, but the console can still rescan its library.
 Keep the app open during transfers, because iOS suspends apps in the background.
 

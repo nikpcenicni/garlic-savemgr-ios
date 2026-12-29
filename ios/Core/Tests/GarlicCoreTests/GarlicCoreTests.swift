@@ -34,6 +34,15 @@ class TemporaryFolderTestCase: XCTestCase {
 }
 
 final class ManagerTests: XCTestCase {
+    func testDiscoversOnlyPs5OnLocalNetwork() {
+        let reply = "HTTP/1.1 200 OK\r\nhost-name:Living room\r\nhost-type:PS5\r\n"
+        XCTAssertEqual(Discovery.parse(host: "192.168.0.2", reply: reply), Console(host: "192.168.0.2", label: "Living room"))
+        XCTAssertNil(Discovery.parse(host: "192.168.0.2", reply: reply.replacingOccurrences(of: "PS5", with: "PS4")))
+        XCTAssertNil(Discovery.parse(host: "192.168.0.2", reply: reply.replacingOccurrences(of: "200", with: "620")))
+        XCTAssertNil(Discovery.parse(host: "192.167.0.107", reply: reply))
+        XCTAssertNil(Discovery.parse(host: "10.0.0.1", reply: "unrelated response"))
+    }
+
     func testAcceptsOnlyPrivateAddresses() {
         for value in ["10.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.1.2"] { XCTAssertTrue(privateAddress(value), value) }
         for value in ["", "8.8.8.8", "172.32.0.1", "192.168.1.2:8082", "192.168.0.2@host", "192.168.0.999",
@@ -73,6 +82,46 @@ final class ManagerTests: XCTestCase {
         XCTAssertEqual(sizeText(12), "12 B")
         XCTAssertEqual(sizeText(1536), "1.5 KB")
         XCTAssertEqual(sizeText(536_870_912), "512.0 MB")
+    }
+}
+
+final class ConnectionTests: XCTestCase {
+    private let offline = SaveError("offline", unreachable: true)
+
+    func testConnectsImmediatelyOrAfterStartup() async throws {
+        var attempts = 0, waits = 0
+        let result = try await waitForProfiles(read: {
+            attempts += 1
+            if attempts == 1 { throw offline }
+            return try parse(#"{"users":[]}"#)
+        }, waiting: { waits += 1 }, pause: {})
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(waits, 1)
+        XCTAssertTrue(result.has("users"))
+    }
+
+    func testDoesNotRetryBadResponsesOrCancellation() async {
+        await assertThrows("Unexpected response") {
+            try await waitForProfiles(read: { throw SaveError("Unexpected response") }, waiting: { XCTFail() })
+        }
+        var attempts = 0
+        await assertThrows {
+            try await waitForProfiles(read: { attempts += 1; throw offline }, waiting: {}, pause: { throw CancellationError() })
+        }
+        XCTAssertEqual(attempts, 1)
+    }
+
+    func testRetriesAreBounded() async {
+        var attempts = 0
+        await assertThrows("offline") {
+            try await waitForProfiles(read: { attempts += 1; throw offline }, waiting: {}, pause: {})
+        }
+        XCTAssertEqual(attempts, 23)
+        attempts = 0
+        await assertThrows("offline") {
+            try await waitForProfiles(read: { attempts += 1; throw offline }, waiting: {}, pause: {}, limit: 0)
+        }
+        XCTAssertEqual(attempts, 1)
     }
 }
 
@@ -183,5 +232,14 @@ final class TransferTests: TemporaryFolderTestCase {
         XCTAssertEqual(id, #"{"page":2,"platform":"","q":"a b"}"#)
     }
 
+    func testUnreachableConsoleIsRetryable() async throws {
+        let api = start { _ in nil }
+        server.stop()
+        do {
+            _ = try await api.profiles()
+            XCTFail("Expected an error")
+        } catch { XCTAssertEqual((error as? SaveError)?.unreachable, true, "\(error)") }
+        server = nil
+    }
 }
 

@@ -67,7 +67,12 @@ public struct OnlineList: Sendable {
 
 public struct SaveError: LocalizedError, Equatable {
     public let message: String
-    public init(_ message: String) { self.message = message }
+    /// The console did not answer, which is expected while SaveMgr is starting.
+    public let unreachable: Bool
+    public init(_ message: String, unreachable: Bool = false) {
+        self.message = message
+        self.unreachable = unreachable
+    }
     public var errorDescription: String? { message }
 }
 

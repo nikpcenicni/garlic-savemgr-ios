@@ -20,7 +20,10 @@ struct ExportedFile: Identifiable {
 @MainActor
 final class ManagerModel: ObservableObject {
     @Published var progress: TransferProgress?
+    @Published var consoles: [Console] = []
+    @Published var searching = false
     @Published var busy = ""
+    @Published private(set) var waitingForManager = false
     @Published var error: String?
     @Published var notice: String?
     @Published var console: Console?
@@ -41,10 +44,12 @@ final class ManagerModel: ObservableObject {
 
     private let defaults = UserDefaults.standard
     private var api: SaveMgr!
+    private var connection: Task<Void, Never>?
 
     init() {
         lastHost = defaults.string(forKey: "host") ?? ""
         Workspace.reset()
+        discover()
     }
 
     // MARK: Running operations
@@ -79,15 +84,40 @@ final class ManagerModel: ObservableObject {
 
     // MARK: Console
 
+    func discover() {
+        guard !searching else { return }
+        searching = true
+        let host = lastHost
+        Task {
+            consoles = await Task.detached { Discovery.discover(lastHost: host) }.value
+            searching = false
+        }
+    }
+
+    func cancelConnection() { connection?.cancel() }
+
     func connect(_ target: Console) {
-        work("Connecting to \(target.label)") { [self] in
+        connection = work("Connecting to \(target.label)") { [self] in
             let client = try SaveMgr(host: target.host) { count, size in
                 Task { @MainActor [weak self] in
                     guard let self, !self.busy.isEmpty else { return }
                     self.progress = TransferProgress(count: count, size: size)
                 }
             }
-            let loaded = try await client.load()
+            defer { waitingForManager = false }
+            let users: JSON
+            do {
+                users = try await waitForProfiles(read: { try await client.profiles() }, waiting: {
+                    self.waitingForManager = true
+                    self.busy = "Waiting for SaveMgr"
+                })
+            } catch let error as SaveError where error.unreachable {
+                throw SaveError("SaveMgr did not respond. Check the console, and allow Local Network access for GarlicSaveMgr in iOS Settings.")
+            }
+            waitingForManager = false
+            busy = "Loading your saves"
+            let loaded = try await client.load(users: users)
+            try Task.checkCancellation()
             api = client
             library = loaded
             profile = loaded.profiles.first { $0.id == defaults.string(forKey: "profile") } ?? loaded.profiles[0]
@@ -107,6 +137,7 @@ final class ManagerModel: ObservableObject {
         profile = nil
         online = nil
         code = nil
+        discover()
     }
 
     func select(_ value: Profile) {

@@ -154,7 +154,7 @@ final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         switch (error as? URLError)?.code {
         case .cancelled?: return CancellationError()
         case .timedOut?, .cannotConnectToHost?, .cannotFindHost?, .notConnectedToInternet?:
-            return SaveError("SaveMgr did not respond. Check the console and try again.")
+            return SaveError("SaveMgr did not respond. Check the console and try again.", unreachable: true)
         case .networkConnectionLost?:
             return SaveError("The connection to the PS5 was interrupted. Keep the app open during transfers.")
         default: return SaveError(error.localizedDescription)

@@ -147,6 +147,9 @@ private struct DialogLayer: View {
 
     @ViewBuilder private var busy: some View {
         title(model.busy)
+        if model.waitingForManager {
+            Caption("Start SaveMgr on your PS5. Your library will open automatically once it responds.")
+        }
         if let progress = model.progress, progress.size > 0 {
             ProgressView(value: min(1, Double(progress.count) / Double(progress.size)))
             Caption("\(sizeText(progress.count)) / \(sizeText(progress.size))")
@@ -155,6 +158,9 @@ private struct DialogLayer: View {
                 ProgressView()
                 if let progress = model.progress { Caption(sizeText(progress.count)) }
             }
+        }
+        if model.waitingForManager {
+            Button("Cancel") { model.cancelConnection() }.buttonStyle(OutlineStyle())
         }
     }
 }

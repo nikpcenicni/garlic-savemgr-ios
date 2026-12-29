@@ -3,6 +3,25 @@ import Foundation
 import FoundationNetworking
 #endif
 
+public func waitForProfiles(
+    read: () async throws -> JSON,
+    waiting: () async -> Void,
+    pause: () async throws -> Void = { try await Task.sleep(nanoseconds: 2_000_000_000) },
+    limit: TimeInterval = 45
+) async throws -> JSON {
+    let deadline = Date().addingTimeInterval(limit)
+    for attempt in 1... {
+        do {
+            return try await read()
+        } catch let error as SaveError where error.unreachable {
+            if attempt == 23 || Date() >= deadline { throw error }
+            await waiting()
+            try await pause()
+        }
+    }
+    throw CancellationError()
+}
+
 /// Client for the SaveMgr HTTP API. Run one operation at a time: the console
 /// mounts a single save.
 public final class SaveMgr: @unchecked Sendable {

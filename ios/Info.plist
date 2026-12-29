@@ -16,7 +16,7 @@
     <key>UIUserInterfaceStyle</key><string>Dark</string>
     <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>GarlicSaveMgr connects to the PS5 address you enter to list, download and back up saves.</string>
+    <string>GarlicSaveMgr finds your PS5 and connects to it to manage your saves.</string>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>
